@@ -61,9 +61,9 @@ process runCCP2 {
     path "vars.py"
     path "dbs", optional: true
   
-  shell:
+  script:
     """
-    circompara2 $ccp2params 2> ccp2.err > ccp2.log
+    circompara $ccp2params 2> ccp2.err > ccp2.log
     rm -r '?'
     """
     
