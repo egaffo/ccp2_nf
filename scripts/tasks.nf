@@ -8,7 +8,7 @@ process writeMeta {
   output:
     path "meta.csv", emit: meta
     tuple val(sample_id), val("${readPair[0]}"), val("${readPair[1]}"), emit: inputFiles
-    val sample_id, emit: sample_id
+    tuple val(sample_id), path("meta.csv"), emit: sample_meta
   
   exec:
     metafile = task.workDir.resolve("meta.csv")
@@ -17,12 +17,48 @@ process writeMeta {
                      "${sample_id},${readPair[1]},${adapter}"].join("\n")
 }
 
+process copyVars {
+
+  debug false
+  stageInMode 'copy'
+  
+  input:
+    tuple val(sample_id), path(varsfile)
+  
+  output:
+    tuple val(sample_id), path(varsfile), emit: sample_vars
+  
+  script:
+  """ 
+  """
+
+}
+process addLinMapsToVars {
+
+  debug false
+  stageInMode 'copy'
+  
+  input:
+    path varsfile
+    tuple val(sample_id), val(bamfile)
+  
+  output:
+    //path "vars.py", emit: vars
+    tuple val(sample_id), path("vars.py"), emit: sample_vars
+  
+  script:
+  """ 
+  echo "LINMAPS = '{\\"${sample_id}\\": \\"${bamfile}\\"}'" >> vars.py
+  """
+
+}
+
 process readVars {
   
   debug false
   
   input:
-    path in_varsfile
+    path varsfile
     
   output:
     path "vars.py", emit: vars
@@ -36,7 +72,7 @@ process readVars {
   
   script:
   """
-  echo "vars.py copied"
+  echo "$varsfile"
   """
 }
 
@@ -44,22 +80,25 @@ process runCCP2 {
   
   debug false
   publishDir "$sample_id", mode: "move"
+  // copy meta.csv and vars.py files instead of using a symlink
+  stageInMode 'copy'
   
   input:
-    tuple path(meta), path(vars)
-    val sample_id
+    tuple val(sample_id), path(meta), path(vars)
     val ccp2params
     
   output:
-    path "circular_expression"
-    path "linear_expression"
-    path "read_statistics"
-    path "samples"
-    path "ccp2.err"
-    path "ccp2.log"
-    path "meta.csv"
-    path "vars.py"
-    path "dbs", optional: true
+    tuple val(sample_id),
+            path("circular_expression"),
+            path("linear_expression"),
+            path("read_statistics"),
+            path("samples"),
+            path("ccp2.err"),
+            path("ccp2.log"),
+            path(meta),
+            path(vars),
+            path("dbs", optional: true)
+    //tuple val(sample_id), path(meta), path(vars)
   
   shell:
     """
