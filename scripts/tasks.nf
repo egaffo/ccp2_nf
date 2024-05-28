@@ -89,16 +89,15 @@ process runCCP2 {
     
   output:
     tuple val(sample_id),
+            path(meta),
+            path(vars),
+            path("ccp2.err"),
+            path("ccp2.log"),
             path("circular_expression"),
             path("linear_expression"),
             path("read_statistics"),
-            path("samples"),
-            path("ccp2.err"),
-            path("ccp2.log"),
-            path(meta),
-            path(vars),
-            path("dbs", optional: true)
-    //tuple val(sample_id), path(meta), path(vars)
+            path("samples")
+            //path("dbs" optional: true)
   
   script:
     """
