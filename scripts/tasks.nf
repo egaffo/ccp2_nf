@@ -4,6 +4,7 @@ process writeMeta {
   
   input:
     tuple val(sample_id), val(readPair), val(adapter)
+    val libtype
   
   output:
     path "meta.csv", emit: meta
@@ -12,9 +13,18 @@ process writeMeta {
   
   exec:
     metafile = task.workDir.resolve("meta.csv")
-    metafile.text = ["sample,file,adapter", 
-                     "${sample_id},${readPair[0]},${adapter}", 
-                     "${sample_id},${readPair[1]},${adapter}"].join("\n")
+    
+    //metafile.text = ["sample,file,adapter", 
+    //                 "${sample_id},${readPair[0]},${adapter}", 
+    //                 "${sample_id},${readPair[1]},${adapter}"].join("\n")
+    metafileline = ["sample,file,adapter", 
+                "${sample_id},${readPair[0]},${adapter}"]
+
+    if(libtype == 'pe') {
+        metafileline.add("${sample_id},${readPair[1]},${adapter}")
+    }
+    
+    metafile.text = metafileline.join("\n")
 }
 
 process copyVars {
@@ -79,7 +89,13 @@ process readVars {
 process runCCP2 {
   
   debug false
-  publishDir "$sample_id", mode: "move"
+  //publishDir "$sample_id", mode: "move"
+  publishDir(
+    path: "CCP2_out",
+    mode: "move",
+    saveAs: { filename -> "${sample_id}/${filename}" }
+  )
+
   // copy meta.csv and vars.py files instead of using a symlink
   stageInMode 'copy'
   
