@@ -1,0 +1,71 @@
+## MultiQC configuration: one section per CirComPara2 stage, one row per sample.
+##   multiqc -c multiqc_config.yaml --outdir multiQC_out --file-list dirpaths.txt
+## Do not add --dirs and --fullnames. Tested with MultiQC 1.35.
+
+title: "CirComPara2: reads and alignments"
+
+output_fn_name: multiqc_report.html
+data_dir_name: multiqc_data
+
+## sample names: the folder in samples/; FastQC reports add the mate number
+fn_clean_sample_names: false
+prepend_dirs: true
+sample_names_replace_regex: true
+sample_names_replace:
+  '^.*\| samples \| ([^|]+?) \| .*fastqc_stats \| .*[_.]R?([12])(?:_\d{3})?\.f(?:ast)?q\.U\.qtrim(?:\.gz)?$': '\1 unpaired \2'
+  '^.*\| samples \| ([^|]+?) \| .*fastqc_stats \| .*[_.]R?([12])(?:_\d{3})?\.f(?:ast)?q(?:\.P\.qtrim|\.SE\.fq)?(?:\.gz)?$': '\1 read \2'
+  ## mate number not recognized: keep the file name, or the mates would overwrite each other
+  '^.*\| samples \| ([^|]+?) \| .*fastqc_stats \| (?:.* \| )?([^|]+)$': '\1 \2'
+  '^.*\| samples \| ([^|]+?) \| .*$': '\1'
+
+## one row per sample in the tables; click on it for the single read files
+table_sample_merge:
+  "Read 1": " read 1"
+  "Read 2": " read 2"
+  "Unpaired 1": " unpaired 1"
+  "Unpaired 2": " unpaired 2"
+
+## not separate stages: TopHat's internal alignments, the collected statistics,
+## and the unzipped copies of the FastQC reports
+fn_ignore_paths:
+  - "*/tophat_out/logs/*"
+  - "*/read_stats_collect/*"
+  - "*_fastqc/*"
+
+run_modules: [fastqc, trimmomatic, bowtie2, star, tophat]
+
+module_order:
+  - fastqc:
+      name: "1. Raw reads (FastQC)"
+      anchor: "ccp2_raw"
+      info: "Reads as given in meta.csv."
+      path_filters: ["*/read_statistics/fastqc_stats/*"]
+  - trimmomatic:
+      name: "2. Read trimming (Trimmomatic)"
+      anchor: "ccp2_trim"
+  - fastqc:
+      name: "3. Trimmed reads (FastQC)"
+      anchor: "ccp2_trimmed"
+      info: "Pairs with both mates kept, or single-end reads."
+      path_filters: ["*/preprocess/fastqc_stats/*"]
+      path_filters_exclude: ["*.U.qtrim*"]
+  - fastqc:
+      name: "3b. Trimmed reads without their mate (FastQC)"
+      anchor: "ccp2_trimmed_unpaired"
+      path_filters: ["*/preprocess/fastqc_stats/*.U.qtrim*"]
+  - bowtie2:
+      name: "4. Linear alignment (HISAT2)"
+      anchor: "ccp2_hisat2"
+      info: "Alignment for the linear transcripts; the reads left unaligned go to the circRNA methods."
+      path_filters: ["*/hisat2_out/*"]
+  - star:
+      name: "5. circRNA alignment: STAR"
+      anchor: "ccp2_star"
+  - tophat:
+      name: "6. circRNA alignment: TopHat2"
+      anchor: "ccp2_tophat"
+  - bowtie2:
+      name: "7. circRNA alignment: Bowtie2 (find_circ)"
+      anchor: "ccp2_findcirc"
+      path_filters: ["*/find_circ_out/*"]
+

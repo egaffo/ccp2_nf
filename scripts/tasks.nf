@@ -92,7 +92,10 @@ process runCCP2 {
   //publishDir "$sample_id", mode: "move"
   publishDir(
     path: "CCP2_out",
-    mode: "move",
+    // hard links: no extra space, and -resume still finds the results in work/
+    // (with "move" it runs all the samples again). CCP2_out and work/ must be on
+    // the same disk
+    mode: "link",
     saveAs: { filename -> "${sample_id}/${filename}" }
   )
 
@@ -114,6 +117,8 @@ process runCCP2 {
             path("read_statistics"),
             path("samples")
             //path("dbs" optional: true)
+    // versions and parameters of the run (not written by older CirComPara2)
+    path("run_info"), optional: true, emit: run_info
   
   script:
     """
@@ -121,4 +126,33 @@ process runCCP2 {
     rm -r '?'
     """
     
+}
+
+// Report of all the samples, one section per CirComPara2 stage. The container,
+// CPUs and memory are set here, so that also the projects with an older copy of
+// nextflow.config can make the report. The nodes download the image from Docker
+// Hub the first time.
+process multiQC {
+
+  debug false
+  container 'multiqc/multiqc:v1.35'
+  cpus 1
+  memory '4 GB'
+  // the results are complete also if the report fails
+  errorStrategy 'ignore'
+  publishDir path: "multiQC_out", mode: "copy", overwrite: true
+
+  input:
+    path(samples, stageAs: 'results/?/*')
+    path config
+
+  output:
+    path "multiqc_report.html"
+    path "multiqc_data"
+
+  script:
+    """
+    export HOME=\$PWD
+    multiqc -c $config --no-version-check --no-ansi --force --outdir . results
+    """
 }

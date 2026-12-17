@@ -14,7 +14,7 @@ Copy the `config/nextflow.config` file into your project directory.
 Modify the nextflow.config file to add custom volumes to the Docker run line:
 
 ``` bash
-runOptions = '-u $(id -u):$(id -g) -v /blackhole:/blackhole -v /sharedfs01:/sharedfs01 -v /sharedfs00:/sharedfs00'
+runOptions = '-u $(id -u):$(id -g) -v /sourcedatadir:/sourcedatadir -v /prjdir:/prjdir'
 ```
 
 Run with Nextflow:
@@ -29,6 +29,8 @@ N.B.: the `meta.csv` file must be declared in the `vars.py` as follows:
 META = 'meta.csv'
 ```
 
+For single-end samples add `--libtype=se` (see [Single-end samples](#single-end-samples)).
+
 Run the analysis.
 
 Use the `combine_ccp2_runs()` function from the `ccp2tools` package (<https://github.com/egaffo/ccp2tools>) to merge the samples' output.
@@ -39,7 +41,7 @@ Use the `combine_ccp2_runs()` function from the `ccp2tools` package (<https://gi
 
 ``` bash
 ## N.B.: better to use an absolute path for the $PRJ_DIR env variable
-PRJ_DIR=/sharedfs02/user/projectName
+PRJ_DIR=/path/to/projectName
 
 TOOLS_DIR=$PRJ_DIR/tools
 CCP2_DIR=$PRJ_DIR/ccp2
@@ -75,7 +77,7 @@ Clone the ccp2_nf git repository:
 
 ``` bash
 cd $TOOLS_DIR
-git clone /sharedfs01/enrico/ccp2_nf
+git clone https://github.com/egaffo/ccp2_nf.git
 ```
 
 Now all the Nextflow scripts are in the `$TOOLS_DIR/ccp2_nf` directory.
@@ -90,6 +92,22 @@ First, get the `nextflow.config` template into your working directory:
 
 ``` bash
 cp $TOOLS_DIR/ccp2_nf/config/nextflow.config $CCP2_DIR/nextflow.config
+```
+
+Set the CirComPara2 Docker image to use:
+
+``` bash
+params.ccp2_image = 'egaffo/circompara2:v0.2.0'
+```
+
+By default Docker downloads the image from Docker Hub on each node that does not have it. If the nodes cannot download it, save the image to a file in a folder that all the nodes can read, and set its path: each node then loads the image from the file the first time it runs a CirComPara2 task.
+
+``` bash
+docker save egaffo/circompara2:v0.2.0 | gzip > /shared/docker_images/circompara2_v0.2.0.tar.gz
+```
+
+``` bash
+params.ccp2_image_file = '/shared/docker_images/circompara2_v0.2.0.tar.gz'
 ```
 
 Now, set custom parameters according to your running environment. For instance, to include the source data and the project directories as Docker volumes, you will change the `runOptions` line in the `docker` section.
@@ -151,25 +169,42 @@ file,sample,adapter
 
 N.B.: The `adapter` column is optional and will be used by Trimmomatic during the preprocessing step of the CirComPara2 pipeline. You can use the adapter file path as in the example above, it will refer to the file embedded in the Docker container.
 
-Copy the command script and customise it:
+#### 3.3 Single-end samples {#single-end-samples}
+
+By default each sample must have two lines in `meta.csv`, one for each mate file. For single-end samples write one line per sample, and add `--libtype=se` to the `nextflow run` command (also in your copy of `run_ccp2nf.sh`):
 
 ``` bash
-cp $TOOLS_DIR/ccp2_nf/scripts/run_ccp2nf.sh $PRJ_DIR
+nextflow run /path/to/ccp2_nf/scripts/main.nf --metafile=meta.csv --varsfile=/path/to/ccp2_project_dir/vars.py --libtype=se
 ```
 
-Open your copy of the `run_ccp2nf.sh` file with a text editor like Nano or VIM and change the NFX_HOME and CCP2NF_HOME variables to your paths.
+All the samples of one run must be of the same type: run paired-end and single-end samples separately. With `--libtype=se`, only the first file of each sample is used. For stranded single-end libraries use `--rna-strandness R` or `F` in `HISAT2_EXTRA_PARAMS`, not `RF` or `FR`.
 
-Make the script executable:
+N.B.: CirComPara2 versions before 0.2.0 count the backsplice reads of single-end samples twice, unless `CIRC_MAPPING = 'SE'` is set in `vars.py`.
+
+#### 3.4 Run script
+
+Copy the run script into the directory with `meta.csv`, `vars.py` and `nextflow.config`:
 
 ``` bash
-chmod +x run_ccp2nf.sh
+cp $TOOLS_DIR/ccp2_nf/scripts/run_ccp2nf.sh $CCP2_DIR
 ```
+
+Set `CCP2NF_HOME` to the ccp2_nf directory, in your environment (e.g. `export CCP2NF_HOME=$TOOLS_DIR/ccp2_nf` in `~/.bashrc`) or at the top of your copy. Nextflow is taken from `$NEXTFLOW` if set, else from `$CCP2NF_HOME/tools/nextflow` if present, else from the `PATH`.
 
 ### 4. Run the analysis
 
 ``` bash
+cd $CCP2_DIR
 ./run_ccp2nf.sh
 ```
+
+The results are written in `CCP2_out`, one directory per sample. `CCP2_out/<sample>/run_info` records the software versions and the parameters of the run (CirComPara2 0.2.0 or later).
+
+To continue an interrupted analysis, or after adding samples to `meta.csv`, run the script again: thanks to `-resume`, the finished samples are skipped. This needs the `work` directory. The files in `CCP2_out` are hard links to those in `work`: they take no extra space, and stay if you delete `work` when the analysis is complete. Conversely, deleting a sample from `CCP2_out` frees space only when `work` is deleted too. `work` and `CCP2_out` must be on the same disk, as they are by default.
+
+When all the samples are done, the pipeline makes the [MultiQC](https://multiqc.info) report `multiQC_out/multiqc_report.html`, with one section per stage (raw reads, trimming, trimmed reads, linear alignment, circRNA alignments) and one table row per sample. It includes the samples in `meta.csv`. MultiQC runs in its own Docker container, downloaded the first time: there is nothing to install. If only the report fails, the results of the samples are kept and the pipeline goes on. Add `--multiqc=false` to the `nextflow run` command to skip it.
+
+The report does not include the steps MultiQC has no logs for: BWA, segemehl, the circRNA methods and StringTie.
 
 ### 5. Collect and analyse the results
 
