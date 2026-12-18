@@ -66,8 +66,21 @@ workflow {
     }
     rscript = file("${projectDir}/R/ccp2_combine.R", checkIfExists: true)
 
+    // combine only if all the samples of meta.csv ran: with errorStrategy
+    // 'ignore' a failed sample would be left out silently (with --groups, a
+    // sample would get the counts of only some of its lanes)
+    n_samples = file(params.metafile).splitCsv(header: true)
+                  .collect { it.sample?.trim() }.unique().size()
     bundles = bundleRun( runCCP2.out[0] )
     run_dirs = bundles.map { it.last() }.collect(sort: true)
+                 .filter { runs ->
+                   if(runs.size() != n_samples) {
+                     log.warn "Not combining the samples: ${runs.size()} of " +
+                              "${n_samples} CirComPara2 runs finished. Run " +
+                              "again (-resume) to retry the failed ones."
+                   }
+                   runs.size() == n_samples
+                 }
     circs = reliableCircs( run_dirs, groups_file, rscript )
     lin = linBksCount( bundles, circs, rscript )
     combineRuns( run_dirs, lin.collect(sort: true), groups_file, rscript )

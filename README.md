@@ -235,7 +235,7 @@ Settings, as options of the `nextflow run` command:
 
 The library strandedness is taken from `vars.py` (`LIB_STRANDNESS`, or `--rna-strandness` in `HISAT2_EXTRA_PARAMS`), as CirComPara2 does.
 
-Adding samples and running again updates `CCP2_combined`; the linear backsplice counts are then computed again for all the samples, as the set of reliable circRNAs changes.
+The samples are combined only when all the samples of `meta.csv` ran: if one failed (e.g. with `errorStrategy = 'ignore'`), the pipeline warns and skips the combining; run it again to retry the failed sample and combine. Adding samples and running again updates `CCP2_combined`; the linear backsplice counts are then computed again for all the samples, as the set of reliable circRNAs changes.
 
 #### Merging projects
 
