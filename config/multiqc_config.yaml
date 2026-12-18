@@ -12,6 +12,8 @@ fn_clean_sample_names: false
 prepend_dirs: true
 sample_names_replace_regex: true
 sample_names_replace:
+  ## the circRNA sections (scripts/multiqc_circ.py), written in ccp2_circ_sections/
+  '^(?:.* \| )?ccp2_circ_sections \| ([^|]+)$': '\1'
   '^.*\| samples \| ([^|]+?) \| .*fastqc_stats \| .*[_.]R?([12])(?:_\d{3})?\.f(?:ast)?q\.U\.qtrim(?:\.gz)?$': '\1 unpaired \2'
   '^.*\| samples \| ([^|]+?) \| .*fastqc_stats \| .*[_.]R?([12])(?:_\d{3})?\.f(?:ast)?q(?:\.P\.qtrim|\.SE\.fq)?(?:\.gz)?$': '\1 read \2'
   ## mate number not recognized: keep the file name, or the mates would overwrite each other
@@ -32,7 +34,8 @@ fn_ignore_paths:
   - "*/read_stats_collect/*"
   - "*_fastqc/*"
 
-run_modules: [fastqc, trimmomatic, bowtie2, star, tophat]
+## custom_content: the circRNA sections written by scripts/multiqc_circ.py
+run_modules: [fastqc, trimmomatic, bowtie2, star, tophat, custom_content]
 
 module_order:
   - fastqc:
@@ -69,3 +72,10 @@ module_order:
       anchor: "ccp2_findcirc"
       path_filters: ["*/find_circ_out/*"]
 
+## the circRNA sections (scripts/multiqc_circ.py) after the alignments. MultiQC
+## 1.35 puts a section with "before: X" after X (and "after: X" before it)
+report_section_order:
+  ccp2_circ_methods:
+    before: ccp2_findcirc
+  ccp2_bks_reads:
+    before: ccp2_circ_methods

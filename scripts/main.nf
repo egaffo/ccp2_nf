@@ -88,8 +88,18 @@ workflow {
 
   // when all the samples are done, make one report from their 'samples' directories
   if(params.multiqc) {
+    // and the two tables of the circRNA sections (absent if no circRNA method ran)
+    circ_tables = runCCP2.out[0]
+      .flatMap { id, meta, vars, err, log, circ, lin, stats, samples ->
+        [ circ.resolve('circrna_analyze/counts/bks.counts.union.csv'),
+          stats.resolve('read_stats_collect/processing_and_mapped_read_counts.csv') ] }
+      .filter { it.exists() }
+      .collect(sort: true)
+      .ifEmpty([])
     multiQC( runCCP2.out[0].map { it.last() }.collect(sort: true),
-             file("${projectDir}/../config/multiqc_config.yaml", checkIfExists: true) )
+             circ_tables,
+             file("${projectDir}/../config/multiqc_config.yaml", checkIfExists: true),
+             file("${projectDir}/python/multiqc_circ.py", checkIfExists: true) )
   }
  
 }

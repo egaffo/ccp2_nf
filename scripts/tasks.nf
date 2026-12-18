@@ -144,7 +144,9 @@ process multiQC {
 
   input:
     path(samples, stageAs: 'results/?/*')
+    path(circ_tables, stageAs: 'circ_tables/?/*')
     path config
+    path circ_script // multiqc_circ.py: the circRNA sections
 
   output:
     path "multiqc_report.html"
@@ -153,7 +155,8 @@ process multiQC {
   script:
     """
     export HOME=\$PWD
-    multiqc -c $config --no-version-check --no-ansi --force --outdir . results
+    python3 $circ_script ccp2_circ_sections circ_tables
+    multiqc -c $config --no-version-check --no-ansi --force --outdir . results ccp2_circ_sections
     """
 }
 
