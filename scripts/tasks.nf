@@ -156,3 +156,106 @@ process multiQC {
     multiqc -c $config --no-version-check --no-ansi --force --outdir . results
     """
 }
+
+// one folder per run, named after the sample (lane): hard links to the run's
+// results, so that the combine tasks see each run under its own name
+process bundleRun {
+
+  debug false
+  executor 'local'
+  container null
+
+  input:
+    tuple val(sample_id), path(meta), path(vars), path(err), path(log),
+          path(circ), path(lin), path(rstats), path(samples)
+
+  output:
+    tuple val(sample_id), path("${sample_id}")
+
+  script:
+    """
+    mkdir '${sample_id}'
+    cp -rlL $meta $vars $circ $lin $rstats $samples '${sample_id}/'
+    """
+}
+
+// reliable circRNAs of the project (lane groups applied)
+process reliableCircs {
+
+  debug false
+  container params.ccp2_image
+
+  input:
+    path(runs, stageAs: 'runs/*')
+    path(groups, stageAs: 'groups_input/*')
+    path rscript
+
+  output:
+    path "reliable_circs.txt"
+
+  script:
+    """
+    Rscript $rscript reliable --runs runs/* --groups $groups \
+      --min_methods ${params.min_methods} --min_reads ${params.min_reads} \
+      --out reliable_circs.txt
+    """
+}
+
+// linear backsplice counts of the reliable circRNAs the run did not count
+process linBksCount {
+
+  debug false
+  container params.ccp2_image
+  cpus 1
+  memory '8 GB'
+  publishDir(
+    path: "CCP2_combined",
+    mode: "link",
+    saveAs: { filename -> "lin_bks/${sample_id}/${filename}" }
+  )
+
+  input:
+    tuple val(sample_id), path(run, stageAs: 'run/*')
+    path circs
+    path rscript
+
+  output:
+    path "bks_lin_frag_counts.csv.gz"
+
+  script:
+    """
+    Rscript $rscript linbks --run run/'${sample_id}' --circs $circs \
+      --out bks_lin_frag_counts.csv.gz
+    """
+}
+
+// the combine_ccp2_runs() list of the project
+process combineRuns {
+
+  debug false
+  container params.ccp2_image
+  cpus 4
+  // 82 lanes, human annotation: 10 GB peak, 16 min
+  memory '16 GB'
+  publishDir path: "CCP2_combined", mode: "link"
+
+  input:
+    path(runs, stageAs: 'runs/*')
+    path(linbks, stageAs: 'lin_bks/?/*')
+    path(groups, stageAs: 'groups_input/*')
+    path rscript
+
+  output:
+    path "prj_comb_runs.rds"
+    path "groups.csv", optional: true
+
+  script:
+    // the empty file config/NO_GROUPS means no groups
+    """
+    Rscript $rscript combine --runs runs/* --linbks lin_bks \
+      --groups $groups --min_methods ${params.min_methods} \
+      --min_reads ${params.min_reads} --cpus ${task.cpus} \
+      --out prj_comb_runs.rds
+    if [ -s $groups ]; then cp -L $groups groups.csv; fi
+    """
+}

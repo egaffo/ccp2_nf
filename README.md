@@ -33,7 +33,7 @@ For single-end samples add `--libtype=se` (see [Single-end samples](#single-end-
 
 Run the analysis.
 
-Use the `combine_ccp2_runs()` function from the `ccp2tools` package (<https://github.com/egaffo/ccp2tools>) to merge the samples' output.
+The combined samples are in `CCP2_combined/prj_comb_runs.rds` (see [Collect and analyse the results](#5-collect-and-analyse-the-results)).
 
 ## Extended "How to use"
 
@@ -208,4 +208,44 @@ The report does not include the steps MultiQC has no logs for: BWA, segemehl, th
 
 ### 5. Collect and analyse the results
 
-Use the `combine_ccp2_runs()` function from the `ccp2tools` package (<https://github.com/egaffo/ccp2tools>) to merge the samples' output.
+When all the samples are done, the pipeline also combines them with the `combine_ccp2_runs()` function of the `ccp2tools` package (<https://github.com/egaffo/ccp2tools>), in the CirComPara2 container, and saves the result in `CCP2_combined`:
+
+- `prj_comb_runs.rds`: the list returned by `combine_ccp2_runs()` (circRNA and linear backsplice read counts, host genes, linear transcript expression, read statistics, gene annotation), as you would get in R with the same settings. Its `ccp2_nf_combine` attribute records the settings and the ccp2tools version;
+- `lin_bks/<sample>/bks_lin_frag_counts.csv.gz`: the linear backsplice counts of the reliable circRNAs that the sample's own run did not count (circRNAs found in other samples), in the format ccp2tools reuses;
+- `groups.csv`: the lane groups used, if any.
+
+``` r
+combined <- readRDS("CCP2_combined/prj_comb_runs.rds")
+circ_se <- ccp2tools::to_summarized_experiment(combined, assay = "circrna")
+```
+
+Settings, as options of the `nextflow run` command:
+
+- `--groups=lanes.csv`: samples sequenced in more than one lane, each lane run as a separate sample in `meta.csv`. A CSV file with a header and two columns, the lane (as in `meta.csv`) and the sample it belongs to:
+
+  ``` text
+  lane,sample
+  S1_L001,S1
+  S1_L002,S1
+  ```
+
+  The lanes are summed before the reliable circRNAs are selected, as `combine_ccp2_runs(groups = ...)` does. Every name of `meta.csv` must be in the file, otherwise the pipeline stops.
+- `--min_methods`, `--min_reads` (default 2 and 2): reliable circRNAs, as in `combine_ccp2_runs()`.
+- `--combine=false`: do not combine.
+
+The library strandedness is taken from `vars.py` (`LIB_STRANDNESS`, or `--rna-strandness` in `HISAT2_EXTRA_PARAMS`), as CirComPara2 does.
+
+Adding samples and running again updates `CCP2_combined`; the linear backsplice counts are then computed again for all the samples, as the set of reliable circRNAs changes.
+
+#### Merging projects
+
+To merge projects combined by the pipeline, give `add_lin_bks_counts()` the `lin_bks` folders of the projects too: only the circRNAs found in one project and not in the other are counted from the BAM files. Use the same settings (here, a reverse-stranded library) and the lane groups of all the projects:
+
+``` r
+dirs   <- c(dirs_A, dirs_B)   # CCP2_out/<sample> folders of both projects
+stored <- c("A/CCP2_combined/lin_bks", "B/CCP2_combined/lin_bks")
+comb <- ccp2tools::combine_ccp2_runs(dirs, groups = groups,
+                                     merge_lin_bks = FALSE, strand_specific = 2)
+comb <- ccp2tools::add_lin_bks_counts(comb, c(dirs, stored), groups = groups,
+                                      strand_specific = 2, recycle = TRUE)
+```

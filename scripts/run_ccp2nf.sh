@@ -27,4 +27,6 @@ VARS=$(pwd)/vars.py
 
 ## single-end samples: add --libtype=se
 ## no MultiQC report: add --multiqc=false
+## samples in more than one lane: add --groups=lanes.csv (columns lane,sample)
+## do not combine the samples (CCP2_combined): add --combine=false
 "$NEXTFLOW" run "$CCP2NF_HOME/scripts/main.nf" --metafile=meta.csv --varsfile="$VARS" -resume

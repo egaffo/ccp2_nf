@@ -1,4 +1,12 @@
-include { writeMeta; copyVars; runCCP2; addLinMapsToVars; multiQC } from './tasks.nf'
+// combining the samples. Defined here, before the include: the processes of
+// tasks.nf see only the params defined before it
+params.combine     = true // false: do not combine the samples (CCP2_combined)
+params.groups      = null // CSV lane,sample: lanes summed into samples
+params.min_methods = 2    // reliable circRNAs, as in combine_ccp2_runs()
+params.min_reads   = 2
+
+include { writeMeta; copyVars; runCCP2; addLinMapsToVars; multiQC;
+          bundleRun; reliableCircs; linBksCount; combineRuns } from './tasks.nf'
 
 workflow {
   
@@ -48,10 +56,41 @@ workflow {
            params.ccp2params 
           )
 
+  // combine the samples with ccp2tools: object and linear backsplice counts
+  if(params.combine) {
+    groups_file = params.groups ?
+      file(params.groups, checkIfExists: true) :
+      file("${projectDir}/../config/NO_GROUPS", checkIfExists: true)
+    if(params.groups) {
+      checkGroups(groups_file, file(params.metafile, checkIfExists: true))
+    }
+    rscript = file("${projectDir}/R/ccp2_combine.R", checkIfExists: true)
+
+    bundles = bundleRun( runCCP2.out[0] )
+    run_dirs = bundles.map { it.last() }.collect(sort: true)
+    circs = reliableCircs( run_dirs, groups_file, rscript )
+    lin = linBksCount( bundles, circs, rscript )
+    combineRuns( run_dirs, lin.collect(sort: true), groups_file, rscript )
+  }
+
   // when all the samples are done, make one report from their 'samples' directories
   if(params.multiqc) {
     multiQC( runCCP2.out[0].map { it.last() }.collect(sort: true),
              file("${projectDir}/../config/multiqc_config.yaml", checkIfExists: true) )
   }
  
+}
+
+// every sample name of meta.csv must be a lane in the groups file
+def checkGroups(groups_file, meta_file) {
+  def lanes = groups_file.splitCsv(header: true).collect { it.values()[0]?.trim() }
+  def samples = meta_file.splitCsv(header: true).collect { it.sample?.trim() }.unique()
+  def missing = samples - lanes
+  if(missing) {
+    error "--groups ${groups_file}: missing sample(s) of the meta file: ${missing.join(', ')}"
+  }
+  def extra = lanes - samples
+  if(extra) {
+    log.warn "--groups ${groups_file}: not in the meta file, ignored: ${extra.join(', ')}"
+  }
 }
