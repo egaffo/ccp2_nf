@@ -206,6 +206,8 @@ When all the samples are done, the pipeline makes the [MultiQC](https://multiqc.
 
 The report does not include the steps MultiQC has no logs for: BWA, segemehl, the circRNA methods and StringTie.
 
+Each run of the script also writes `pipeline_info/trace_<date>_<time>.tsv` and `pipeline_info/report_<date>_<time>.html`, the Nextflow [trace and execution report](https://www.nextflow.io/docs/latest/reports.html): run time, CPU use and peak memory (`peak_rss`) of every task, useful to set the `cpus` and `memory` requests in `nextflow.config`. With `-resume`, the tasks skipped have status `CACHED` and no new measures: their measures are in the file of the run that executed them.
+
 ### 5. Collect and analyse the results
 
 When all the samples are done, the pipeline also combines them with the `combine_ccp2_runs()` function of the `ccp2tools` package (<https://github.com/egaffo/ccp2tools>), in the CirComPara2 container, and saves the result in `CCP2_combined`:
